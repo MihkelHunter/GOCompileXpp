@@ -7,7 +7,7 @@ The Go version is a single `xppc.exe`, so there's no Node.js or PowerShell scrip
 Status:
 1. **Done:** port of `xppc` (`unpack`, `build`, `init`, `new`, `roundtrip`). Its output is byte-identical to the JS version (see Parity).
 2. **Done:** `xppc ax`, a port of `ax-compile.ps1` that imports and compiles a project in an AX AOS headlessly.
-3. **Next:** switch xppProjCompiler (README, Claude skill) to this exe.
+3. **Done:** editor files and a Claude Code skill for the Go version. The JS version (xppProjCompiler) stays as it is.
 
 ## Build
 
@@ -34,7 +34,7 @@ script), so the AX 2012 client must be installed. **Use a dev environment**: eve
 ```powershell
 # once: point it at your DEV client config, then install the helper class XppcCompileRunner
 [Environment]::SetEnvironmentVariable('XPPC_AX_CONFIG', '\\server\share\AX6_DEV.axc', 'User')
-xppc ax <xppProjCompiler>\ax-runner -note "install compile helper"
+xppc ax <this repo>\ax-runner -note "install compile helper"
 
 xppc ax -note "why"                           # in a project folder: build, import, compile
 xppc ax -noimport -element '\Classes\Foo'      # compile what's in the AOT
@@ -52,6 +52,45 @@ they were set. The exit code is 0 when clean, 1 on compile errors, and 2 if the 
 
 Every run adds a row to `<logdir>\imports.csv`, in the same format as `ax-compile.ps1`. It also keeps a folder
 `runs\<time>_<project>\` with the exact `.xpo` imported, the autorun script, AX's logs and the compile result.
+
+The helper class source is in `ax-runner/`, an xppc project with the class `XppcCompileRunner`. If you
+import it under your own name, set `XPPC_AX_RUNNER` to that name.
+
+## Editors
+
+X++ is close enough to C# that the C# highlighters work well for most code. The editor files call
+`xppc`, so put the folder holding `xppc.exe` on PATH.
+
+**Neovim:** copy `editor/nvim/xpp.lua` to `%LOCALAPPDATA%\nvim\plugin\`, or to `lua\plugins\` with LazyVim.
+It maps `*.xpp` to the `cs` filetype, highlights X++-only keywords and sets 4-space indents with CRLF.
+It adds two commands, both with output in the quickfix list:
+- `:XppBuild` builds the project.
+- `:XppAx [note]` builds, imports and compiles it in AX.
+
+If `xppc` on PATH is a different version, set `vim.g.xppc_cmd` to the exe's full path.
+With LazyVim in `lua\plugins\`, the file also installs the C# tree-sitter parser. With `plugin\`, run
+`:TSInstall c_sharp` once.
+
+**Sublime Text:** copy `editor/sublime/C#.sublime-settings` and `editor/sublime/xppc.sublime-build` to
+`%APPDATA%\Sublime Text\Packages\User\`. Merge the settings file if you already have one. `*.xpp` then opens as C#.
+Choose Tools > Build System > xppc: Ctrl+B builds, and Ctrl+Shift+B offers "Compile in AX".
+
+## Claude Code
+
+`claude/skills/xpp-ax2012/SKILL.md` teaches Claude Code how to work with xppc:
+- unpack instead of editing raw `.xpo` files, edit `.xpp` files and build;
+- write AX2012-compatible X++;
+- when `XPPC_AX_CONFIG` is set, compile in AX with `xppc ax` and fix the compiler errors itself, writing
+  a note for the import log.
+
+Install it for yourself:
+
+```powershell
+Copy-Item -Recurse claude\skills\xpp-ax2012 "$env:USERPROFILE\.claude\skills\"
+```
+
+To share it, copy it to `<repo>\.claude\skills\xpp-ax2012\` in a code repo instead. Edit `SKILL.md` to add your
+team's conventions, such as naming prefixes and the change-marker format.
 
 ## Tests
 

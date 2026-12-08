@@ -31,7 +31,7 @@ Flags:
 
 Exit code: 0 clean, 1 compile errors, 2 the helper class did not run.
 Every run adds a row to <logdir>\imports.csv and keeps the exact .xpo imported in <logdir>\runs\.
-First time: install the helper class with  xppc ax <xppProjCompiler>\ax-runner -note "install helper"`
+First time: install the helper class with  xppc ax <GOCompileXpp>\ax-runner -note "install helper"`
 
 type multiFlag []string
 

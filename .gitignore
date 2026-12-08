@@ -5,3 +5,4 @@ build/
 *.xpo
 # ...except the generic test fixture
 !internal/xppc/testdata/*.xpo
+!ax-runner/src/**/*.xpo

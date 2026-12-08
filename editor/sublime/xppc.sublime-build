@@ -1,0 +1,12 @@
+{
+    "cmd": ["xppc", "build", "$folder"],
+    "selector": "source.cs",
+    "file_regex": "^(?:warning|error): ([^:]+):",
+    "working_dir": "$folder",
+    "variants": [
+        {
+            "name": "Compile in AX",
+            "cmd": ["xppc", "ax", "$folder", "-note", "Sublime: Compile in AX"]
+        }
+    ]
+}
