@@ -1,0 +1,7 @@
+bin/
+build/
+*.exe
+# keep AX exports (company code) out of this public repo...
+*.xpo
+# ...except the generic test fixture
+!internal/xppc/testdata/*.xpo

@@ -1,0 +1,294 @@
+﻿Exportfile for AOT version 1.0 or later
+Formatversion: 1
+
+***Element: CLS
+
+; Microsoft Dynamics AX Class: XppcCompileRunner unloaded
+; --------------------------------------------------------------------------------
+  CLSVERSION 1
+  
+  CLASS #XppcCompileRunner
+    PROPERTIES
+      Name                #XppcCompileRunner
+      Extends             #
+      RunOn               #Client
+    ENDPROPERTIES
+    
+    METHODS
+      SOURCE #classDeclaration
+        #// Headless compile helper for xppc's ax-compile.ps1 (run through an Ax32.exe autorun).
+        #// Reads AOT paths from <jobDir>\elements.txt, compiles each node and writes
+        #// the compiler output to <jobDir>\result.txt, then creates <jobDir>\done.txt.
+        #// jobDir comes from the XPPC_AX_JOBDIR environment variable, or %TEMP%\XppcCompile\.
+        #//
+        #// result.txt lines (tab separated):
+        #//   START <jobDir> | COMPILEROUTPUT <class> | ELEMENT <path> COMPILE|NOTFOUND
+        #//   MSG <severity>(<int>) <treeNodePath> <line> <column> <message> <errorCode>
+        #//   ROWS <path> <n> | INFOLOG <text> | FATAL <text> | END
+        #class XppcCompileRunner
+        #{
+        #    str     jobDir;
+        #    TextIo  outIo;
+        #}
+      ENDSOURCE
+      SOURCE #clean
+        #private static str clean(str _text)
+        #{
+        #    return strReplace(strReplace(strReplace(_text, '\r', ' '), '\n', ' '), '\t', ' ');
+        #}
+      ENDSOURCE
+      SOURCE #compileElement
+        #private void compileElement(str _path)
+        #{
+        #    TreeNode            treeNode = TreeNode::findNode(_path);
+        #    xCompilerOutput     originalOutput;
+        #    SysCompilerOutput   sysCompilerOutput;
+        #
+        #    if (!treeNode)
+        #    {
+        #        this.writeLine('ELEMENT\t' + _path + '\tNOTFOUND');
+        #        return;
+        #    }
+        #
+        #    this.writeLine('ELEMENT\t' + _path + '\tCOMPILE');
+        #
+        #    // Collect this element's messages in a fresh SysCompilerOutput; after an
+        #    // XPO import AX uses SysCompilerOutputTextBased, which keeps no rows
+        #    originalOutput    = infolog.compilerOutput();
+        #    sysCompilerOutput = new SysCompilerOutput();
+        #    infolog.compilerOutput(sysCompilerOutput);
+        #
+        #    treeNode.AOTcompile();
+        #
+        #    infolog.compilerOutput(originalOutput);
+        #
+        #    this.dumpCompilerOutput(_path, sysCompilerOutput);
+        #    treeNode.treeNodeRelease();
+        #}
+      ENDSOURCE
+      SOURCE #construct
+        #public static XppcCompileRunner construct(str _jobDir)
+        #{
+        #    XppcCompileRunner runner = new XppcCompileRunner();
+        #
+        #    runner.parmJobDir(_jobDir);
+        #    return runner;
+        #}
+      ENDSOURCE
+      SOURCE #dumpCompilerOutput
+        #// MSG <severity>(<int>) <treeNodePath> <line> <column> <message> <errorCode>
+        #private void dumpCompilerOutput(str _path, SysCompilerOutput _sysCompilerOutput)
+        #{
+        #    TmpCompilerOutput   tmpCompilerOutput;
+        #    int                 rows;
+        #
+        #    tmpCompilerOutput = _sysCompilerOutput.getTmpCompilerOutput();
+        #    while select tmpCompilerOutput
+        #    {
+        #        rows++;
+        #        this.writeLine(strFmt('MSG\t%1(%2)\t%3\t%4\t%5\t%6\t%7',
+        #            tmpCompilerOutput.SysCompilerSeverity,
+        #            enum2int(tmpCompilerOutput.SysCompilerSeverity),
+        #            tmpCompilerOutput.TreeNodePath,
+        #            tmpCompilerOutput.Line,
+        #            tmpCompilerOutput.Column,
+        #            XppcCompileRunner::clean(tmpCompilerOutput.SysCompileErrorMessage),
+        #            tmpCompilerOutput.CompileErrorCode));
+        #    }
+        #    this.writeLine('ROWS\t' + _path + '\t' + int2str(rows));
+        #}
+      ENDSOURCE
+      SOURCE #dumpInfolog
+        #private void dumpInfolog()
+        #{
+        #    int     i;
+        #    int     lines = infologLine();
+        #
+        #    for (i = 1; i <= lines; i++)
+        #    {
+        #        this.writeLine('INFOLOG\t' + XppcCompileRunner::clean(infolog.text(i)));
+        #    }
+        #    infolog.clear(0);
+        #}
+      ENDSOURCE
+      SOURCE #main
+        #public static void main(Args _args)
+        #{
+        #    XppcCompileRunner::runFromEnv();
+        #}
+      ENDSOURCE
+      SOURCE #parmJobDir
+        #public str parmJobDir(str _jobDir = jobDir)
+        #{
+        #    jobDir = _jobDir;
+        #    return jobDir;
+        #}
+      ENDSOURCE
+      SOURCE #rowToString
+        #// Writes every field generically, so no TmpCompilerOutput field names are assumed
+        #private static str rowToString(Common _buffer)
+        #{
+        #    DictTable   dictTable = new DictTable(_buffer.TableId);
+        #    DictField   dictField;
+        #    FieldId     fieldId;
+        #    int         i;
+        #    str         line;
+        #
+        #    for (i = 1; i <= dictTable.fieldCnt(); i++)
+        #    {
+        #        fieldId   = dictTable.fieldCnt2Id(i);
+        #        dictField = new DictField(_buffer.TableId, fieldId);
+        #        if (dictField && dictField.baseType() != Types::Container)
+        #        {
+        #            line += '\t' + dictField.name() + '=' + XppcCompileRunner::clean(strFmt('%1', _buffer.(fieldId)));
+        #        }
+        #    }
+        #    return line;
+        #}
+      ENDSOURCE
+      SOURCE #run
+        #public void run()
+        #{
+        #    str             elementsFile = jobDir + 'elements.txt';
+        #    str             resultFile   = jobDir + 'result.txt';
+        #    str             doneFile     = jobDir + 'done.txt';
+        #    Set             permSet      = new Set(Types::Class);
+        #    List            paths        = new List(Types::String);
+        #    ListEnumerator  le;
+        #    TextIo          inIo;
+        #    TextIo          doneIo;
+        #    container       con;
+        #    str             path;
+        #
+        #    permSet.add(new FileIOPermission(elementsFile, 'r'));
+        #    permSet.add(new FileIOPermission(resultFile, 'w'));
+        #    permSet.add(new FileIOPermission(doneFile, 'w'));
+        #    CodeAccessPermission::assertMultiple(permSet);
+        #
+        #    outIo = new TextIo(resultFile, 'W', 65001);
+        #
+        #    try
+        #    {
+        #        infolog.clear(0);
+        #        this.writeLine('START\t' + jobDir);
+        #        this.writeCompilerOutputInfo();
+        #
+        #        inIo = new TextIo(elementsFile, 'R', 65001);
+        #        if (!inIo || inIo.status() != IO_Status::Ok)
+        #        {
+        #            throw error(strFmt('Cannot read %1', elementsFile));
+        #        }
+        #        inIo.inFieldDelimiter('\t');
+        #
+        #        con = inIo.read();
+        #        while (inIo.status() == IO_Status::Ok)
+        #        {
+        #            path = '';
+        #            if (conLen(con) >= 1)
+        #            {
+        #                path = strLRTrim(conPeek(con, 1));
+        #            }
+        #            if (path)
+        #            {
+        #                paths.addEnd(path);
+        #            }
+        #            con = inIo.read();
+        #        }
+        #        inIo = null;
+        #
+        #        le = paths.getEnumerator();
+        #        while (le.moveNext())
+        #        {
+        #            this.compileElement(le.current());
+        #        }
+        #
+        #        this.dumpInfolog();
+        #        this.writeLine('END');
+        #    }
+        #    catch
+        #    {
+        #        this.dumpInfolog();
+        #        this.writeLine('FATAL\tX++ exception in XppcCompileRunner.run');
+        #    }
+        #
+        #    outIo = null;
+        #
+        #    doneIo = new TextIo(doneFile, 'W', 65001);
+        #    doneIo.write('done');
+        #    doneIo = null;
+        #
+        #    CodeAccessPermission::revertAssert();
+        #}
+      ENDSOURCE
+      SOURCE #runFromEnv
+        #public client static void runFromEnv()
+        #{
+        #    InteropPermission   interopPerm = new InteropPermission(InteropKind::ClrInterop);
+        #    str                 dir;
+        #
+        #    interopPerm.assert();
+        #    dir = System.Environment::GetEnvironmentVariable('XPPC_AX_JOBDIR');
+        #    CodeAccessPermission::revertAssert();
+        #
+        #    if (!dir)
+        #    {
+        #        dir = WinAPI::getTempPath() + @'XppcCompile\';
+        #    }
+        #    if (subStr(dir, strLen(dir), 1) != @'\')
+        #    {
+        #        dir += @'\';
+        #    }
+        #
+        #    XppcCompileRunner::construct(dir).run();
+        #}
+      ENDSOURCE
+      SOURCE #writeCompilerOutputInfo
+        #private void writeCompilerOutputInfo()
+        #{
+        #    xCompilerOutput     compilerOutput = infolog.compilerOutput();
+        #
+        #    if (!compilerOutput)
+        #    {
+        #        this.writeLine('COMPILEROUTPUT\tnone');
+        #    }
+        #    else
+        #    {
+        #        this.writeLine('COMPILEROUTPUT\t' + classId2Name(classIdGet(compilerOutput)));
+        #    }
+        #}
+      ENDSOURCE
+      SOURCE #writeLine
+        #private void writeLine(str _line)
+        #{
+        #    outIo.write(_line);
+        #}
+      ENDSOURCE
+    ENDMETHODS
+  ENDCLASS
+
+
+***Element: PRN
+
+; Microsoft Dynamics AX Project : XppcCompileRunner unloaded
+; --------------------------------------------------------------------------------
+  PROJECTVERSION 2
+  
+  PROJECT #XppcCompileRunner
+  SHARED
+  PROPERTIES
+    Name                #XppcCompileRunner
+  ENDPROPERTIES
+  
+    PROJECTCLASS ProjectNode
+    BEGINNODE
+      FILETYPE 0
+      UTILTYPE 45
+      UTILOBJECTID 0
+      NODETYPE 329
+      NAME #XppcCompileRunner
+    ENDNODE
+  ENDPROJECT
+  
+
+
+***Element: END

@@ -1,0 +1,3 @@
+# AX exports must keep their exact bytes (CRLF, BOM)
+*.xpo -text
+*.go text eol=lf
