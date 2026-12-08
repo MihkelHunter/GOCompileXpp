@@ -16,7 +16,8 @@ const usage = `xppc - AX2012 X++ folder <-> .xpo
   xppc init   <ProjectName> [dir]     start an empty project folder
   xppc new    <class|job> <Name> [projectDir]
                                       scaffold a new element
-  xppc roundtrip <file.xpo>           unpack+build into a temp dir and compare`
+  xppc roundtrip <file.xpo>           unpack+build into a temp dir and compare
+  xppc ax [projectDir] [flags]        import and compile in an AX AOS (xppc ax -h)`
 
 func main() { os.Exit(run(os.Args[1:])) }
 
@@ -24,6 +25,9 @@ func run(argv []string) int {
 	if len(argv) == 0 {
 		fmt.Println(usage)
 		return 0
+	}
+	if argv[0] == "ax" {
+		return runAx(argv[1:])
 	}
 	cmd, args := argv[0], append([]string(nil), argv[1:]...)
 	// -o <file> may appear anywhere after the command.
