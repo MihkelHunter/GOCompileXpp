@@ -152,8 +152,12 @@ func TestRunTimeout(t *testing.T) {
 func TestRunNeedsConfig(t *testing.T) {
 	o, _, _ := fakeSetup(t, "ok")
 	o.Config = ""
-	if _, err := Run(o); err == nil || !strings.Contains(err.Error(), EnvConfig) {
+	code, err := Run(o)
+	if err == nil || !strings.Contains(err.Error(), EnvConfig) {
 		t.Errorf("expected a missing-config error, got %v", err)
+	}
+	if code != ExitSetup {
+		t.Errorf("exit code %d, want %d (ExitSetup)", code, ExitSetup)
 	}
 }
 

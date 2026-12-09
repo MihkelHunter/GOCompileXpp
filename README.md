@@ -48,7 +48,8 @@ Settings come from flags, then environment variables, then defaults:
 - `XPPC_AX32`: the path to `Ax32.exe`.
 
 Variables saved with `SetEnvironmentVariable(..., 'User')` are read even by terminals opened before
-they were set. The exit code is 0 when clean, 1 on compile errors, and 2 if the helper class didn't run.
+they were set. The exit code is 0 when clean, 1 on compile errors, 2 if the helper class didn't run, and
+3 if AX was never started: bad arguments, no config or `Ax32.exe`, a missing `.xpo`, or a project that does not build.
 
 Every run adds a row to `<logdir>\imports.csv`, in the same format as `ax-compile.ps1`. It also keeps a folder
 `runs\<time>_<project>\` with the exact `.xpo` imported, the autorun script, AX's logs and the compile result.

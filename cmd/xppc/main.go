@@ -27,7 +27,7 @@ func run(argv []string) int {
 		return 0
 	}
 	if argv[0] == "ax" {
-		return runAx(argv[1:])
+		return runAx(argv[1:], os.Stdout, os.Stderr)
 	}
 	cmd, args := argv[0], append([]string(nil), argv[1:]...)
 	// -o <file> may appear anywhere after the command.

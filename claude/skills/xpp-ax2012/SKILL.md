@@ -28,7 +28,9 @@ assembles. Then compile it in AX (next section).
 `xppc ax` imports the project into the AOS whose client config is in `XPPC_AX_CONFIG` and compiles it
 with no AX window, using an `Ax32.exe` autorun plus a helper class. It builds the project first. It
 prints `\path(line,col): error|warning: message`. The exit code is 0 when clean, 1 on compile errors,
-and 2 if the helper didn't run. One run takes about 20-40 seconds.
+2 if the helper didn't run, and 3 if AX was never started (bad arguments, missing config, `Ax32.exe` or
+`.xpo`, or the project does not build: read the `error:` line and fix that, no AX run happened).
+One run takes about 20-40 seconds.
 
 ```
 xppc ax <projectDir> -note "<why this import>"

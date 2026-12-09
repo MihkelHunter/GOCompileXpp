@@ -24,8 +24,9 @@ import (
 // Exit codes.
 const (
 	ExitOK        = 0
-	ExitErrors    = 1 // compile errors (or the run did not complete)
+	ExitErrors    = 1 // compile errors
 	ExitNoHelper  = 2 // the helper class did not run
+	ExitSetup     = 3 // bad arguments or setup: the run did not start
 	DefaultRunner = "XppcCompileRunner"
 	DefaultAx32   = `C:\Program Files (x86)\Microsoft Dynamics AX\60\Client\Bin\Ax32.exe`
 )
@@ -55,7 +56,7 @@ var aotRoots = map[string]string{
 }
 
 // Run does one import+compile (or compile-only) run and returns the exit code.
-// An error means the run could not start.
+// An error means the run could not start; the code is then ExitSetup.
 func Run(o Options) (int, error) {
 	if o.Out == nil {
 		o.Out = os.Stdout
@@ -72,13 +73,13 @@ func Run(o Options) (int, error) {
 	o.Ax32 = setting(o.Ax32, EnvAx32, DefaultAx32)
 
 	if o.Config == "" {
-		return ExitErrors, errors.New("no AX client config: pass -config <file.axc> or set " + EnvConfig + " (use a DEV environment)")
+		return ExitSetup, errors.New("no AX client config: pass -config <file.axc> or set " + EnvConfig + " (use a DEV environment)")
 	}
 	if !exists(o.Config) {
-		return ExitErrors, fmt.Errorf("AX client config not found: %s", o.Config)
+		return ExitSetup, fmt.Errorf("AX client config not found: %s", o.Config)
 	}
 	if !exists(o.Ax32) {
-		return ExitErrors, fmt.Errorf("Ax32.exe not found: %s (set %s)", o.Ax32, EnvAx32)
+		return ExitSetup, fmt.Errorf("Ax32.exe not found: %s (set %s)", o.Ax32, EnvAx32)
 	}
 	if o.ProjectDir == "" && o.Xpo == "" && len(o.Elements) == 0 && exists("xppproj.json") {
 		o.ProjectDir = "."
@@ -88,14 +89,14 @@ func Run(o Options) (int, error) {
 	if o.ProjectDir != "" {
 		dir, err := filepath.Abs(o.ProjectDir)
 		if err != nil {
-			return ExitErrors, err
+			return ExitSetup, err
 		}
 		if err := (&xppc.Tool{Out: o.Out, Err: o.Err}).Build(dir, ""); err != nil {
-			return ExitErrors, fmt.Errorf("xppc build failed: %w", err)
+			return ExitSetup, fmt.Errorf("xppc build failed: %w", err)
 		}
 		info, err := xppc.LoadProjectInfo(dir)
 		if err != nil {
-			return ExitErrors, err
+			return ExitSetup, err
 		}
 		runName = info.Name
 		if o.Xpo == "" {
@@ -108,15 +109,15 @@ func Run(o Options) (int, error) {
 		}
 	}
 	if !o.NoImport && o.Xpo == "" {
-		return ExitErrors, errors.New("give a project folder or -xpo (or run in an xppc project folder), or use -noimport -element")
+		return ExitSetup, errors.New("give a project folder or -xpo (or run in an xppc project folder), or use -noimport -element")
 	}
 	if o.NoImport && len(o.Elements) == 0 {
-		return ExitErrors, errors.New("nothing to compile: give -element, or a project folder")
+		return ExitSetup, errors.New("nothing to compile: give -element, or a project folder")
 	}
 	if o.Xpo != "" {
 		abs, err := filepath.Abs(o.Xpo)
 		if err != nil || !exists(abs) {
-			return ExitErrors, fmt.Errorf("xpo not found: %s", o.Xpo)
+			return ExitSetup, fmt.Errorf("xpo not found: %s", o.Xpo)
 		}
 		o.Xpo = abs
 	}
@@ -164,17 +165,17 @@ func (r *run) execute() (int, error) {
 	o := r.o
 	r.jobDir = filepath.Join(o.LogDir, "runs", r.start.Format("20060102-150405")+"_"+r.runName)
 	if err := os.MkdirAll(r.jobDir, 0o755); err != nil {
-		return ExitErrors, err
+		return ExitSetup, err
 	}
 	if !o.NoImport {
 		// Import the archived copy, so the log holds exactly what went into AX.
 		data, err := os.ReadFile(o.Xpo)
 		if err != nil {
-			return ExitErrors, err
+			return ExitSetup, err
 		}
 		archived := filepath.Join(r.jobDir, filepath.Base(o.Xpo))
 		if err := os.WriteFile(archived, data, 0o644); err != nil {
-			return ExitErrors, err
+			return ExitSetup, err
 		}
 		sum := sha256.Sum256(data)
 		r.xpoHash = strings.ToUpper(hex.EncodeToString(sum[:]))[:16]
@@ -187,18 +188,18 @@ func (r *run) execute() (int, error) {
 		elems.WriteString(e + "\r\n")
 	}
 	if err := os.WriteFile(filepath.Join(r.jobDir, "elements.txt"), []byte(elems.String()), 0o644); err != nil {
-		return ExitErrors, err
+		return ExitSetup, err
 	}
 	autorunXML := filepath.Join(r.jobDir, "autorun.xml")
 	if err := os.WriteFile(autorunXML, []byte(autorunScript(o.Xpo, o.NoImport, o.Runner, filepath.Join(r.jobDir, "autorun.log"))), 0o644); err != nil {
-		return ExitErrors, err
+		return ExitSetup, err
 	}
 
 	fmt.Fprintf(o.Out, "Run folder: %s\n", r.jobDir)
 	fmt.Fprintf(o.Out, "Starting Ax32 (%d elements, timeout %ds)...\n", len(o.Elements), int(o.Timeout.Seconds()))
 	elapsed, err := r.runAx32(autorunXML)
 	if err != nil {
-		return ExitErrors, err
+		return ExitSetup, err
 	}
 	fmt.Fprintf(o.Out, "Ax32 finished in %.0fs\n", elapsed.Seconds())
 

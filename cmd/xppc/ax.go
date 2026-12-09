@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -29,7 +28,8 @@ Flags:
   -timeout secs    kill Ax32 after this long (default 900)
   -raw             print the full AX logs
 
-Exit code: 0 clean, 1 compile errors, 2 the helper class did not run.
+Exit code: 0 clean, 1 compile errors, 2 the helper class did not run,
+3 bad arguments or setup (no config, Ax32.exe or .xpo, or the project did not build): AX was not started.
 Every run adds a row to <logdir>\imports.csv and keeps the exact .xpo imported in <logdir>\runs\.
 First time: install the helper class with  xppc ax <GOCompileXpp>\ax-runner -note "install helper"`
 
@@ -38,8 +38,28 @@ type multiFlag []string
 func (m *multiFlag) String() string     { return strings.Join(*m, ", ") }
 func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
-func runAx(args []string) int {
-	var o ax.Options
+// runAx runs xppc ax and returns its exit code.
+func runAx(args []string, stdout, stderr io.Writer) int {
+	o, help, err := parseAxArgs(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "error: "+err.Error())
+		io.WriteString(stderr, axUsage+"\n")
+		return ax.ExitSetup
+	}
+	if help {
+		io.WriteString(stdout, axUsage+"\n")
+		return ax.ExitOK
+	}
+	o.Out, o.Err = stdout, stderr
+	code, err := ax.Run(o)
+	if err != nil {
+		fmt.Fprintln(stderr, "error: "+err.Error())
+	}
+	return code
+}
+
+// parseAxArgs reads the xppc ax arguments. Flags may come before or after the project folder.
+func parseAxArgs(args []string) (o ax.Options, help bool, err error) {
 	var elements multiFlag
 	var timeout int
 	fs := flag.NewFlagSet("ax", flag.ContinueOnError)
@@ -54,17 +74,14 @@ func runAx(args []string) int {
 	fs.StringVar(&o.Ax32, "ax32", "", "")
 	fs.IntVar(&timeout, "timeout", 900, "")
 	fs.BoolVar(&o.Raw, "raw", false, "")
-	help := fs.Bool("help", false, "")
-	fs.BoolVar(help, "h", false, "")
+	fs.BoolVar(&help, "help", false, "")
+	fs.BoolVar(&help, "h", false, "")
 
-	// Flags may come before or after the project folder.
 	var positional []string
 	rest := args
 	for {
 		if err := fs.Parse(rest); err != nil {
-			fmt.Fprintln(os.Stderr, "error: "+err.Error())
-			io.WriteString(os.Stderr, axUsage+"\n")
-			return 1
+			return o, false, err
 		}
 		if fs.NArg() == 0 {
 			break
@@ -72,24 +89,19 @@ func runAx(args []string) int {
 		positional = append(positional, fs.Arg(0))
 		rest = fs.Args()[1:]
 	}
-	if *help {
-		io.WriteString(os.Stdout, axUsage+"\n")
-		return 0
+	if help {
+		return o, true, nil
 	}
 	if len(positional) > 1 {
-		fmt.Fprintf(os.Stderr, "error: one project folder expected, got %s\n", strings.Join(positional, " "))
-		return 1
+		return o, false, fmt.Errorf("one project folder expected, got %s", strings.Join(positional, " "))
+	}
+	if timeout <= 0 {
+		return o, false, fmt.Errorf("-timeout must be a positive number of seconds, got %d", timeout)
 	}
 	if len(positional) == 1 {
 		o.ProjectDir = positional[0]
 	}
 	o.Elements = elements
 	o.Timeout = time.Duration(timeout) * time.Second
-	o.Out, o.Err = os.Stdout, os.Stderr
-
-	code, err := ax.Run(o)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error: "+err.Error())
-	}
-	return code
+	return o, false, nil
 }
